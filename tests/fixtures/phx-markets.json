@@ -1,0 +1,464 @@
+[
+ {
+  "symbol": "ETH",
+  "assetId": 2,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 3,
+  "leverageTiers": [
+   {
+    "maxLeverage": 25,
+    "maxSizeBaseLots": 24146424,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 24146425,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 24146426,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 24146427,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "BTC",
+  "assetId": 1,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 4,
+  "leverageTiers": [
+   {
+    "maxLeverage": 40,
+    "maxSizeBaseLots": 7350672,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 7350673,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 7350674,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 7350675,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "NEAR",
+  "assetId": 14,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 0,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1201750,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1201751,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1201752,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1201753,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "ZEC",
+  "assetId": 10,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1250657,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1250658,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1250659,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1250660,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "BNB",
+  "assetId": 6,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 174083,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 174084,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 174085,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 174086,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "UNI",
+  "assetId": 82,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 1,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1100800,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1100810,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1100820,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1100830,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "AAVE",
+  "assetId": 8,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1646091,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1646092,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1646093,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1646094,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "AVAX",
+  "assetId": 83,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 9085000,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 9085100,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 9085200,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 9085300,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "SUI",
+  "assetId": 9,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 0,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1394662,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1394663,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1394664,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1394665,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "ADA",
+  "assetId": 36,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 0,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 6369022,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 6369023,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 6369024,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 6369025,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "SOL",
+  "assetId": 0,
+  "marketStatus": "active",
+  "tickSize": 100,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 25,
+    "maxSizeBaseLots": 32164684,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 32164685,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 32164686,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 32164687,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "XRP",
+  "assetId": 3,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 2,
+  "leverageTiers": [
+   {
+    "maxLeverage": 15,
+    "maxSizeBaseLots": 91491309,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 91491310,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 91491311,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 91491312,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "DOGE",
+  "assetId": 7,
+  "marketStatus": "active",
+  "tickSize": 1,
+  "baseLotsDecimals": 0,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 12241101,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 12241102,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 12241103,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 12241104,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ },
+ {
+  "symbol": "LINK",
+  "assetId": 68,
+  "marketStatus": "active",
+  "tickSize": 10,
+  "baseLotsDecimals": 1,
+  "leverageTiers": [
+   {
+    "maxLeverage": 10,
+    "maxSizeBaseLots": 1061700,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1061710,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1061720,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   },
+   {
+    "maxLeverage": 1,
+    "maxSizeBaseLots": 1061730,
+    "limitOrderRiskFactor": 100,
+    "limitOrderRiskFactorBps": 10000
+   }
+  ]
+ }
+]
