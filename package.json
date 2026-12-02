@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": false,
   "type": "module",
-  "description": "Mark AI: non-custodial copy trading on Solana through Phoenix perps. The Phoenix delegation, order and proof modules.",
+  "description": "Mark AI: non-custodial AI trading on Solana through Phoenix perps. The Phoenix delegation, order and proof modules.",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit"

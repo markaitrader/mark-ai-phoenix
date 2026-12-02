@@ -1,4 +1,4 @@
-# Mark AI: copy trading on Solana you can verify
+# Mark AI: an AI trader on your own Phoenix account that you can verify
 
 Mark is an automated AI trader ([@AskMarkAI](https://x.com/AskMarkAI)). This repository holds the part of Mark AI that lets a customer follow Mark on **Phoenix perps (Solana)** without ever handing over custody.
 
