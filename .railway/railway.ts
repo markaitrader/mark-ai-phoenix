@@ -1,17 +1,16 @@
-import { defineRailway, github, postgres, preserve, project, service, volume } from "railway/iac";
+import { bucket, defineRailway, github, postgres, preserve, project, service } from "railway/iac";
 
 // Mark AI Trader: one Bun process serves the React app and /graphql, reads the Telegram group and runs the
 // trading + reconcile loops. Those loops must never run twice, so the service has exactly one replica.
-// Customer data (encrypted per-customer keys, Mark's order ids, subscriptions) lives in Railway Postgres.
-// Point-in-time recovery is switched on per database: `railway postgres pitr enable --service postgres`.
+// Customer data (encrypted per-customer keys, Mark's order ids, subscriptions) lives in Railway Postgres, with
+// point-in-time recovery on (`railway postgres pitr status --service postgres`): WAL and base backups go to the
+// Postgres-PITR bucket. Leaving that bucket out of this file would delete it, and the backups with it.
 //
 // Secrets are never written here: preserve() keeps whatever value is set in Railway (dashboard or
 // `railway variable set`). See .env.example for what each one means.
 export default defineRailway(() => {
   const db = postgres("postgres");
-  // The old SQLite volume, no longer used by the app (it held only calls re-imported from markaitrader.com).
-  // Kept attached until its removal is approved: detaching it is a destructive change.
-  const legacySqlite = volume("mark-data", { sizeMB: 1024, region: "us-west2" });
+  const pitr = bucket("Postgres-PITR", { region: "sjc" });
 
   const web = service("web", {
     // Every push to main builds and deploys (Railpack detects Bun from bun.lock; postinstall runs prisma generate).
@@ -22,7 +21,6 @@ export default defineRailway(() => {
     healthcheck: "/health",
     healthcheckTimeout: 300,
     replicas: 1,
-    volumeMounts: { "/data": legacySqlite },
     env: {
       DATABASE_URL: db.env.DATABASE_URL,
 
@@ -51,6 +49,6 @@ export default defineRailway(() => {
   });
 
   return project("mark-ai-phoenix", {
-    resources: [db, web, legacySqlite],
+    resources: [db, pitr, web],
   });
 });
