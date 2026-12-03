@@ -3,17 +3,40 @@
   "version": "0.1.0",
   "private": false,
   "type": "module",
-  "description": "Mark AI: non-custodial AI trading on Solana through Phoenix perps. The Phoenix delegation, order and proof modules.",
+  "description": "Mark AI Trader: non-custodial AI trading on Solana through Phoenix perps. Bun, Prisma, GraphQL, React.",
   "scripts": {
-    "test": "node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "dev": "bun --hot server/index.ts",
+    "start": "NODE_ENV=production bun server/index.ts",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "telegram:login": "bun scripts/telegram-login.ts",
+    "test": "node --import tsx --test tests/*.test.ts && bun test tests/app",
+    "test:app": "bun test tests/app",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "prisma generate",
+    "phx:register-builder": "bun scripts/phx-register-builder.ts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.8.2",
-    "@solana/kit": "^8.6.0"
+    "@mtcute/bun": "^0.32.8",
+    "@mtcute/dispatcher": "^0.32.8",
+    "@prisma/client": "6",
+    "@solana/kit": "^8.6.0",
+    "@solana/wallet-standard-features": "^1.5.0",
+    "@wallet-standard/app": "^1.1.1",
+    "@wallet-standard/base": "^1.1.1",
+    "graphql": "^17.1.0",
+    "graphql-yoga": "^6.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/node": "^20.14.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "prisma": "6",
+    "railway": "^3.20.3",
     "tsx": "^4.19.1",
     "typescript": "^5.6.2"
   }
