@@ -2,8 +2,8 @@ import { defineRailway, github, postgres, preserve, project, service, volume } f
 
 // Mark AI Trader: one Bun process serves the React app and /graphql, reads the Telegram group and runs the
 // trading + reconcile loops. Those loops must never run twice, so the service has exactly one replica.
-// Customer data (encrypted per-customer keys, Mark's order ids, subscriptions) lives in Railway Postgres,
-// which has managed backups and point-in-time restore.
+// Customer data (encrypted per-customer keys, Mark's order ids, subscriptions) lives in Railway Postgres.
+// Point-in-time recovery is switched on per database: `railway postgres pitr enable --service postgres`.
 //
 // Secrets are never written here: preserve() keeps whatever value is set in Railway (dashboard or
 // `railway variable set`). See .env.example for what each one means.
