@@ -1,25 +1,30 @@
-import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
+import { defineRailway, github, postgres, preserve, project, service, volume } from "railway/iac";
 
 // Mark AI Trader: one Bun process serves the React app and /graphql, reads the Telegram group and runs the
-// trading + reconcile loops. Those loops must never run twice, so the service has exactly one replica, and the
-// SQLite database lives on a volume (attaching a volume also stops Railway from overlapping old and new deploys).
+// trading + reconcile loops. Those loops must never run twice, so the service has exactly one replica.
+// Customer data (encrypted per-customer keys, Mark's order ids, subscriptions) lives in Railway Postgres,
+// which has managed backups and point-in-time restore.
 //
 // Secrets are never written here: preserve() keeps whatever value is set in Railway (dashboard or
 // `railway variable set`). See .env.example for what each one means.
 export default defineRailway(() => {
-  const data = volume("mark-data", { sizeMB: 1024, region: "us-west2" });
+  const db = postgres("postgres");
+  // The old SQLite volume, no longer used by the app (it held only calls re-imported from markaitrader.com).
+  // Kept attached until its removal is approved: detaching it is a destructive change.
+  const legacySqlite = volume("mark-data", { sizeMB: 1024, region: "us-west2" });
 
   const web = service("web", {
     // Every push to main builds and deploys (Railpack detects Bun from bun.lock; postinstall runs prisma generate).
     source: github("markaitrader/mark-ai-phoenix", { branch: "main" }),
-    // The volume is only mounted at run time (not in pre-deploy), so the schema is synced on start.
-    start: "bunx prisma db push --skip-generate && bun run start",
+    // Schema changes ship as Prisma migrations (prisma/migrations), applied before the new version starts.
+    preDeploy: "bunx prisma migrate deploy",
+    start: "bun run start",
     healthcheck: "/health",
     healthcheckTimeout: 300,
     replicas: 1,
-    volumeMounts: { "/data": data },
+    volumeMounts: { "/data": legacySqlite },
     env: {
-      DATABASE_URL: "file:/data/mark.db",
+      DATABASE_URL: db.env.DATABASE_URL,
 
       // --- non-secret settings ---
       PHX_NETWORK: "mainnet",
@@ -46,6 +51,6 @@ export default defineRailway(() => {
   });
 
   return project("mark-ai-phoenix", {
-    resources: [web, data],
+    resources: [db, web, legacySqlite],
   });
 });

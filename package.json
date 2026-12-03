@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "bun --hot server/index.ts",
     "start": "NODE_ENV=production bun server/index.ts",
-    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "telegram:login": "bun scripts/telegram-login.ts",
     "test": "node --import tsx --test tests/*.test.ts && bun test tests/app",

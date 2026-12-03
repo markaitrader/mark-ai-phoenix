@@ -37,7 +37,7 @@ This is an extract. The following stay private: Mark's trading rules and signal 
 
 ## The app: Mark AI Trader
 
-A full-stack app on top of these modules (Bun, Prisma/SQLite, GraphQL Yoga, React):
+A full-stack app on top of these modules (Bun, Prisma/Postgres, GraphQL Yoga, React):
 
 | Part | Where |
 |---|---|
@@ -78,7 +78,7 @@ On start the server reads the last 200 messages of the group as history: those c
   4. Deposit more and withdraw the free part while the trade is open.
   5. Revoke the permission in Phoenix and check that the customer is paused.
   6. Stop following.
-- [ ] Run one process only. The trading loop and the reconcile loop must not run twice. Use a persistent database: SQLite on a volume, or Postgres.
+- [ ] Run one process only. The trading loop and the reconcile loop must not run twice. The database is Postgres (Railway, see `.railway/railway.ts`); schema changes go in as Prisma migrations (`bun run db:migrate` locally, applied on deploy by `prisma migrate deploy`).
 
 ## Run the tests
 
