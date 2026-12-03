@@ -7,7 +7,7 @@ import {
 import {
   PHX_ONBOARD_MIN_SOL, PHX_OPENING_LAMPORTS, PHX_ONBOARD_CUSTOMER_SOL, isPhoenixRequest, phxAuthMessage, phxRoute, phxStartValue, type PhxDeps, type PhxTxBuilder,
 } from "../lib/follow-api-phx.js";
-import { PHX_MIN_DEPOSIT_USDC, PhxOnboardRefused, SOLANA_TX_MAX_BYTES, usdcBaseUnits } from "../lib/phx-tx.js";
+import { PHX_MIN_DEPOSIT_USDC, PhxOnboardRefused, PhxWalletChangedTx, SOLANA_TX_MAX_BYTES, usdcBaseUnits } from "../lib/phx-tx.js";
 import { memPhxStore } from "../lib/follow-memstore.js";
 import { FULL_GROUP_TEXT } from "../lib/follow-api.js";
 import { PHX_CONSENT_VERSION, decryptKey, encryptKey } from "../lib/followers.js";
@@ -964,4 +964,70 @@ test("owner notes: a Solana wallet's first sign-in is told once, and the paid op
   const paid = w.st.notes.find((n) => /für die Kontoeröffnung bezahlt/.test(n));
   assert.ok(paid, "the paid opening is told");
   assert.match(paid!, /Fee Payer jetzt: \d+\.\d{4} SOL/);
+});
+
+// ---------- the opening paid by the customer's own wallet (owner 02.12.2026) ----------
+
+/** A Phoenix that opens accounts paid by the customer: records what was built and what was handed over; `changed` = the wallet altered it. */
+function customerOpening(w: Awaited<ReturnType<typeof world>>) {
+  const log = { built: 0, sent: [] as string[] };
+  w.d.tx.customerOnboarding = {
+    build: async (owner) => { log.built++; return { tx: `built-for-${owner}`, validUntilBlockHeight: 99n }; },
+    send: async (owner, built, signed) => {
+      if (signed === "changed") throw new PhxWalletChangedTx("the wallet changed the opening transaction");
+      assert.equal(built, `built-for-${owner}`);
+      log.sent.push(owner);
+      w.st.authority.set(owner, owner); w.st.notActivated.delete(owner);
+      return "sigC";
+    },
+  };
+  return log;
+}
+
+test("phoenix start, customer-paid: the wallet signs the opening itself, Mark's fee payer pays nothing; the payment stays offered as the fallback", async () => {
+  const w = await world();
+  const log = customerOpening(w);
+  const r = await w.call({ op: "start", amountUsdc: "25", consent: CONSENT, auth: await w.sign("start", T0, phxStartValue(25_000_000n, 100, 5, false)) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const b = r.body as any;
+  assert.equal(b.opening.tx, `built-for-${w.customer.address}`);
+  assert.ok(b.pay, "fallback offered");
+  const r2 = await w.call({ op: "openSigned", signed: "signed-by-wallet", amountUsdc: "25", auth: await w.sign("session", T0) });
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  assert.deepEqual(log.sent, [w.customer.address]);
+  assert.equal(w.st.sent.length, 0, "Mark's fee payer opened nothing");
+  assert.equal((r2.body as any).onboarded, true);
+  assert.equal((r2.body as any).txs.length, 1, "then his deposit + Mark's permission");
+  assert.equal((r2.body as any).markKey, b.markKey);
+});
+
+test("phoenix start, customer-paid: a wallet that changed the opening gets 422 (the page uses the payment), nothing opened", async () => {
+  const w = await world();
+  const log = customerOpening(w);
+  await w.call({ op: "start", amountUsdc: "25", consent: CONSENT, auth: await w.sign("start", T0, phxStartValue(25_000_000n, 100, 5, false)) });
+  const r = await w.call({ op: "openSigned", signed: "changed", amountUsdc: "25", auth: await w.sign("session", T0) });
+  assert.equal(r.status, 422, JSON.stringify(r.body));
+  assert.deepEqual(log.sent, []);
+  assert.equal(w.st.sent.length, 0);
+});
+
+test("phoenix start, customer-paid: with Mark's fee payer empty the start still goes through (customer-paid only, no payment offered)", async () => {
+  const w = await world();
+  customerOpening(w);
+  w.st.feeSol = 0;
+  const r = await w.call({ op: "start", amountUsdc: "25", consent: CONSENT, auth: await w.sign("start", T0, phxStartValue(25_000_000n, 100, 5, false)) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok((r.body as any).opening);
+  assert.equal((r.body as any).pay, undefined);
+});
+
+test("phoenix start, customer-paid: an opening signed after it expired is refused, nothing opened", async () => {
+  const w = await world();
+  const log = customerOpening(w);
+  await w.call({ op: "start", amountUsdc: "25", consent: CONSENT, auth: await w.sign("start", T0, phxStartValue(25_000_000n, 100, 5, false)) });
+  w.st.now = T0 + 4 * 60_000;
+  const r = await w.call({ op: "openSigned", signed: "signed-by-wallet", amountUsdc: "25", auth: await w.sign("session", w.st.now) });
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match((r.body as any).error, /expired/);
+  assert.deepEqual(log.sent, []);
 });

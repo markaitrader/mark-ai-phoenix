@@ -1,0 +1,151 @@
+// Mark AI copy trading on Phoenix: what the server keeps. No customer key is ever stored: only Mark's own per-customer
+// key (encrypted with FOLLOW_MASTER_KEY, bound to the customer's address), which can trade but never withdraw.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// One customer who follows (or followed) Mark on Phoenix. Mirrors PhxRow in lib/follow-api-phx.ts.
+model Follower {
+  account          String    @id
+  exchange         String    @default("phoenix")
+  agentAddress     String
+  agentKeyEnc      String
+  status           String // pending | active | paused | revoked | expired
+  sharePct         Int       @default(100)
+  maxDailyLossPct  Int       @default(20)
+  leverage         Int       @default(5)
+  leverageAckAt    DateTime?
+  /// callId -> size Mark opened for this customer (lib/mirror.ts `entered`)
+  entered          Json
+  consentAt        DateTime?
+  consentVersion   String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  lastNote         String?
+  lastRunAt        DateTime?
+  lastError        String?
+  lastErrorAt      DateTime?
+  /// registry, pending stops and day start of the Phoenix port between runs (lib/phx-follow.ts)
+  phxState         Json
+  startBalanceUsd  Float?
+
+  orders MarkOrder[]
+  trades FollowerTrade[]
+
+  @@index([status])
+}
+
+/// An order id of Mark's on a customer's account: the only orders Mark ever recognises or cancels as his own.
+model MarkOrder {
+  id       Int      @id @default(autoincrement())
+  account  String
+  realId   String
+  callId   Int
+  localOid Int
+  at       DateTime @default(now())
+  follower Follower @relation(fields: [account], references: [account], onDelete: Cascade)
+
+  @@unique([account, realId])
+}
+
+/// A wallet signature used for an action: one signature, one action (replay guard).
+model UsedSignature {
+  signature String   @id
+  untilMs   BigInt
+  at        DateTime @default(now())
+}
+
+/// Durable daily budget of Phoenix account openings paid by Mark's fee payer (claimOnboardingWith).
+model OnboardingSlot {
+  key String   @id
+  at  DateTime @default(now())
+}
+
+/// A call of Mark's, read from the Telegram group.
+model Call {
+  id         Int       @id @default(autoincrement())
+  chatId     String
+  messageId  Int
+  symbol     String
+  side       String // LONG | SHORT
+  entry      Float
+  stop       Float
+  tp1        Float?
+  tp2        Float?
+  tp3        Float?
+  hitIdx     Int       @default(0)
+  status     String    @default("open") // open | closed
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+  closePx    Float?
+  closeWhy   String?
+  /// telegram = read from the group; site = Mark's published record (markaitrader.com/api/site)
+  source     String    @default("telegram")
+  /// Mark's own result on his challenge account, USD (site only)
+  pnlUsd     Float?
+  raw        String
+  trades     FollowerTrade[]
+
+  @@unique([chatId, messageId])
+  @@index([status])
+}
+
+/// What Mark did on one customer's account ("What it did").
+model FollowerTrade {
+  id       Int      @id @default(autoincrement())
+  account  String
+  callId   Int
+  symbol   String
+  side     String // long | short
+  action   String // opened | closed | skipped | failed
+  size     Float?
+  price    Float?
+  pnlUsd   Float?
+  note     String?
+  at       DateTime @default(now())
+  follower Follower @relation(fields: [account], references: [account], onDelete: Cascade)
+  call     Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@index([account, at])
+}
+
+/// Mark's equity over time (the performance chart): "phoenix" = snapshots of MARK_PHX_AUTHORITY, "site" = his published curve.
+model EquitySnapshot {
+  id        Int      @id @default(autoincrement())
+  source    String   @default("phoenix")
+  at        DateTime @default(now())
+  equityUsd Float
+  notional  Float    @default(0)
+
+  @@index([source, at])
+}
+
+/// "See every trade": 5 USDC a month, paid from the customer's wallet, never renewed by itself.
+model Subscription {
+  id        Int      @id @default(autoincrement())
+  account   String
+  signature String   @unique
+  amount    String
+  paidAt    DateTime @default(now())
+  until     DateTime
+
+  @@index([account, until])
+}
+
+/// A swap into USDC built for a customer (Jupiter, with our platform fee).
+model Swap {
+  id         Int      @id @default(autoincrement())
+  account    String
+  inputMint  String
+  inAmount   String
+  outAmount  String
+  feeBps     Int
+  signature  String?  @unique
+  at         DateTime @default(now())
+}

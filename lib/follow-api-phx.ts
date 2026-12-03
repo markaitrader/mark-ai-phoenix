@@ -24,7 +24,7 @@ import { PHX_FEE_BPS, PHX_MAX_FEE_BPS } from "./phx-fee.js";
 import { shortAccount } from "./phx-follow.js";
 import { stopAfterTp1 } from "./challenge.js";
 import { flattenPhx, PHX_MIN_FEE_PAYER_SOL, PHX_REVOKE_RECHECK_MS, type PhxPort } from "./phxexec-io.js";
-import { PHX_MIN_DEPOSIT_USDC, PhxOnboardRefused, USDC_DECIMALS, packCustomerTxs, phxMinUsedUsdc, phxTooSmall, usdcBaseUnits, usdcText, type PhxTxBuilder } from "./phx-tx.js";
+import { PHX_MIN_DEPOSIT_USDC, PhxOnboardRefused, PhxWalletChangedTx, USDC_DECIMALS, packCustomerTxs, phxMinUsedUsdc, phxTooSmall, usdcBaseUnits, usdcText, type PhxTxBuilder } from "./phx-tx.js";
 
 export type { PhxTxBuilder } from "./phx-tx.js";
 
@@ -33,6 +33,10 @@ export type { PhxTxBuilder } from "./phx-tx.js";
  * payer (his wallet signs and sends it like any of his transactions); Mark's fee payer then opens the account through Phoenix's onboarding API
  * (the path proven on 29.11.). A customer-signed opening is not possible: Phantom adds guard instructions while signing and Phoenix refuses any
  * opening that differs from its own ("unexpected_register_trader_instruction", owner's test). 0.03 SOL: the first opening cost 0.028.
+ *
+ * Owner 02.12.2026 ("creation fees are paid by the user, not by our fee payer"): start now offers first the opening with the customer's wallet
+ * as fee payer (`opening`: his wallet only SIGNS it, the server checks it is unchanged and hands it to Phoenix, phxOpenSigned). The payment
+ * above (`pay`) stays as the fallback for wallets that change what they sign; it is only offered while Mark's fee payer could open the account.
  */
 export const PHX_OPENING_LAMPORTS = 30_000_000;
 /** The customer's wallet needs this much SOL before an opening is asked for: the payment plus the network fees of his next transactions. */
@@ -401,22 +405,92 @@ async function askOpeningPayment(d: PhxDeps, account: string, key: { address: st
     return refuse("today's limit of new Phoenix accounts is reached", 429);
   }
   const keys = claim.ok ? claim.keys : [];
-  let payer: KeyPairSigner;
-  try { payer = await d.feePayer(); } catch { return refuse("not set up", 503, keys); }
-  const sol = await d.rpc.solBalance(payer.address).catch(() => null);
-  if (sol === null) return refuse("the network did not answer", 503, keys);
-  if (!(sol + PHX_OPENING_LAMPORTS / 1e9 >= Math.max(PHX_ONBOARD_MIN_SOL, PHX_MIN_FEE_PAYER_SOL))) {
-    await ownerNote(d, `⛽ <b>Phoenix Fee Payer</b>: zu wenig SOL, selbst mit der Zahlung des Kunden (${sol} SOL). Anmeldung von ${shortAccount(account)} abgelehnt, nichts bezahlt.`);
-    return refuse("Mark's network fee wallet is low", 503, keys);
+  // first choice: the customer's wallet pays the opening itself (Mark's fee payer spends nothing)
+  let opening: { tx: string; validUntilBlockHeight: bigint } | null = null;
+  if (d.tx.customerOnboarding && account !== (await d.feePayer().then((p) => p.address as string, () => ""))) {
+    try { opening = await d.tx.customerOnboarding.build(account); openings.set(account, { tx: opening.tx, until: d.now() + OPENING_TTL_MS }); }
+    catch (e) { console.warn("phoenix start: customer-paid opening not built:", String((e as Error)?.message ?? e).slice(0, 160)); }
   }
-  if (account === payer.address) return refuse("this wallet cannot be used", 400, keys);
-  const bh = await d.tx.latestBlockhash();
-  let packed;
-  try { packed = packCustomerTxs(account, [{ kind: "opening", ixs: [transferIx(account, payer.address, PHX_OPENING_LAMPORTS) as never] }], bh); }
-  catch (e) { console.error("phoenix start: payment not built:", (e as Error).message); return refuse("the payment could not be prepared", 500, keys); }
-  if (o.fresh) await ownerNote(d, `🔵 <b>Phoenix-Gast ${shortAccount(account)}</b> meldet sich an (${o.note}) und zahlt ${PHX_OPENING_LAMPORTS / 1e9} SOL für die Eröffnung seines Phoenix-Kontos.`);
+  // fallback: the payment to Mark's fee payer, who then opens the account (only while he could)
+  const payment = await openingPayment(d, account);
+  if (!opening && !payment.ok) {
+    if (payment.note) await ownerNote(d, payment.note);
+    return refuse(payment.why, payment.status, keys);
+  }
+  if (o.fresh) await ownerNote(d, `🔵 <b>Phoenix-Gast ${shortAccount(account)}</b> meldet sich an (${o.note}) und ${opening ? "bezahlt die Eröffnung seines Phoenix-Kontos selbst (seine Wallet ist Fee Payer)" : `zahlt ${PHX_OPENING_LAMPORTS / 1e9} SOL für die Eröffnung seines Phoenix-Kontos`}.`);
   return { exchange: "phoenix" as const, markKey: key.address, amount: amount.toString(), amountUsdc: usdcText(amount), onboarded: false, alreadyApproved: false, network: d.cfg.network,
-    pay: { tx: packed.txs[0]!, lamports: PHX_OPENING_LAMPORTS, to: payer.address }, txs: [] as string[], kinds: [] as string[], bytes: [] as number[], validUntilBlockHeight: bh.lastValidBlockHeight.toString() };
+    ...(opening ? { opening: { tx: opening.tx } } : {}),
+    ...(payment.ok ? { pay: payment.pay } : {}),
+    txs: [] as string[], kinds: [] as string[], bytes: [] as number[], validUntilBlockHeight: (opening?.validUntilBlockHeight ?? (payment.ok ? payment.until : 0n)).toString() };
+}
+
+/** Built openings handed to a wallet, per customer: the signed copy must be exactly this (phxOpenSigned). Short-lived (a blockhash lives ~1 min). */
+const openings = new Map<string, { tx: string; until: number }>();
+const OPENING_TTL_MS = 3 * 60_000;
+
+/** The payment for an opening by Mark's fee payer (the fallback), or why it cannot be offered. */
+async function openingPayment(d: PhxDeps, account: string): Promise<{ ok: true; pay: { tx: string; lamports: number; to: string }; until: bigint } | { ok: false; why: string; status: number; note?: string }> {
+  let payer: KeyPairSigner;
+  try { payer = await d.feePayer(); } catch { return { ok: false, why: "not set up", status: 503 }; }
+  const sol = await d.rpc.solBalance(payer.address).catch(() => null);
+  if (sol === null) return { ok: false, why: "the network did not answer", status: 503 };
+  if (!(sol + PHX_OPENING_LAMPORTS / 1e9 >= Math.max(PHX_ONBOARD_MIN_SOL, PHX_MIN_FEE_PAYER_SOL))) {
+    return { ok: false, why: "Mark's network fee wallet is low", status: 503, note: `⛽ <b>Phoenix Fee Payer</b>: zu wenig SOL, selbst mit der Zahlung des Kunden (${sol} SOL). Anmeldung von ${shortAccount(account)} abgelehnt, nichts bezahlt.` };
+  }
+  if (account === payer.address) return { ok: false, why: "this wallet cannot be used", status: 400 };
+  const bh = await d.tx.latestBlockhash();
+  try {
+    const packed = packCustomerTxs(account, [{ kind: "opening", ixs: [transferIx(account, payer.address, PHX_OPENING_LAMPORTS) as never] }], bh);
+    return { ok: true, pay: { tx: packed.txs[0]!, lamports: PHX_OPENING_LAMPORTS, to: payer.address }, until: bh.lastValidBlockHeight };
+  } catch (e) { console.error("phoenix start: payment not built:", (e as Error).message); return { ok: false, why: "the payment could not be prepared", status: 500 }; }
+}
+
+/**
+ * Second step of a start with the customer-paid opening: the page sends the opening its wallet signed. It must be exactly the one start built
+ * for this wallet (PhxWalletChangedTx otherwise, status 422: the page then uses the payment). Phoenix co-signs and sends it; then the answer
+ * carries the deposit and permission transactions, like start.
+ */
+export async function phxOpenSigned(d: PhxDeps, body: { account?: unknown; auth?: unknown; signed?: unknown; amountUsdc?: unknown }) {
+  const pre = await openingPre(d, body);
+  const { account, amount, row, note } = pre;
+  if (typeof body.signed !== "string" || body.signed.length > 4000) return fail(400, NOT_VALID);
+  let pa = await authorityOf(d, account);
+  let onboarded = false;
+  if (pa === undefined || !(await activatedOf(d, account))) {
+    const built = openings.get(account);
+    if (!built || d.now() > built.until || !d.tx.customerOnboarding) return fail(409, "The opening of your Phoenix account expired before it was signed. Nothing was paid. Please press start again.");
+    try { await d.tx.customerOnboarding.send(account, built.tx, body.signed); }
+    catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      console.error("phoenix customer-paid opening failed:", m.slice(0, 200));
+      if (e instanceof PhxWalletChangedTx) return fail(422, "Your wallet changed the opening transaction, so Phoenix would refuse it. Nothing was paid.");
+      if (e instanceof PhxOnboardRefused) return fail(400, "The opening of your Phoenix account was refused before it was sent. Nothing was paid. Please press start again.");
+      return fail(503, "The opening of your Phoenix account may not have gone through. Please wait a moment and press start again: an account that exists is never opened twice.");
+    }
+    openings.delete(account);
+    const now = await d.tx.activated(account).catch(() => undefined);
+    if (now !== true) return fail(503, "Your Phoenix account was created. Please press start again in a moment.");
+    onboarded = true;
+    await ownerNote(d, `💸 <b>${shortAccount(account)}</b> hat sein Phoenix-Konto selbst eröffnet und bezahlt (seine Wallet war Fee Payer).`);
+    pa = await authorityOf(d, account);
+  }
+  return customerSteps(d, account, { address: row.agent_address }, amount, pa, { fresh: false, undo: async () => undefined, onboarded, note });
+}
+
+/** What both second steps check first: open, the amount, the session, the invite, a pending row of this sign-up. */
+async function openingPre(d: PhxDeps, body: { account?: unknown; auth?: unknown; amountUsdc?: unknown }) {
+  if (!d.cfg.open) return fail(503, "Following on Phoenix is not open yet");
+  const account = acct(body.account);
+  const amount = body.amountUsdc === undefined || body.amountUsdc === null || body.amountUsdc === "" ? 0n : usdcBaseUnits(body.amountUsdc);
+  if (amount === undefined) return fail(400, `The amount must be a number of USDC (at most ${USDC_DECIMALS} decimals).`);
+  const min = BigInt(PHX_MIN_DEPOSIT_USDC) * 10n ** BigInt(USDC_DECIMALS);
+  if (amount > 0n && amount < min) return fail(400, `Please deposit at least ${PHX_MIN_DEPOSIT_USDC} USDC: with less, Mark's trades would be too small for Phoenix and he would skip them.`);
+  await phxAuth(d, account, body.auth, ["session"]);
+  if (!(await isInvited(d, account))) return fail(403, "Following is in a private test right now. It opens to everyone soon: join Mark's channel to hear first.");
+  const row = await phxRow(d, account);
+  if (!row || row.status !== "pending" || !row.agent_key_enc) return fail(400, NOT_VALID);
+  if (d.now() - Date.parse(row.created_at) >= PENDING_TTL_MS) return fail(400, NOT_VALID);
+  return { account, amount, row, note: `${usdcText(amount)} USDC, ${leverageOf(row)}x, ${row.share_pct} %` };
 }
 
 /**
@@ -427,20 +501,9 @@ async function askOpeningPayment(d: PhxDeps, account: string, key: { address: st
  * carries the deposit and permission transactions, like start.
  */
 export async function phxOpening(d: PhxDeps, body: { account?: unknown; auth?: unknown; paid?: unknown; amountUsdc?: unknown }) {
-  if (!d.cfg.open) return fail(503, "Following on Phoenix is not open yet");
-  const account = acct(body.account);
-  const amount = body.amountUsdc === undefined || body.amountUsdc === null || body.amountUsdc === "" ? 0n : usdcBaseUnits(body.amountUsdc);
-  if (amount === undefined) return fail(400, `The amount must be a number of USDC (at most ${USDC_DECIMALS} decimals).`);
-  const min = BigInt(PHX_MIN_DEPOSIT_USDC) * 10n ** BigInt(USDC_DECIMALS);
-  if (amount > 0n && amount < min) return fail(400, `Please deposit at least ${PHX_MIN_DEPOSIT_USDC} USDC: with less, Mark's trades would be too small for Phoenix and he would skip them.`);
   const sig = typeof body.paid === "string" ? body.paid : "";
-  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return fail(400, NOT_VALID);
-  await phxAuth(d, account, body.auth, ["session"]);
-  if (!(await isInvited(d, account))) return fail(403, "Following is in a private test right now. It opens to everyone soon: join Mark's channel to hear first.");
-  const row = await phxRow(d, account);
-  if (!row || row.status !== "pending" || !row.agent_key_enc) return fail(400, NOT_VALID);
-  if (d.now() - Date.parse(row.created_at) >= PENDING_TTL_MS) return fail(400, NOT_VALID);
-  const note = `${usdcText(amount)} USDC, ${leverageOf(row)}x, ${row.share_pct} %`;
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) { acct(body.account); return fail(400, NOT_VALID); }
+  const { account, amount, row, note } = await openingPre(d, body);
   let pa = await authorityOf(d, account);
   let onboarded = false;
   if (pa === undefined || !(await activatedOf(d, account))) {
@@ -757,6 +820,7 @@ export async function phxRoute(d: PhxDeps, method: string, body: any, _meta: { i
       case "status": return { status: 200, body: await phxStatus(d, body) };
       case "start": return { status: 200, body: await phxStart(d, body, _meta) };
       case "opening": return { status: 200, body: await phxOpening(d, body) };
+      case "openSigned": return { status: 200, body: await phxOpenSigned(d, body) };
       case "confirm": return { status: 200, body: await phxConfirm(d, body) };
       case "pause": return { status: 200, body: await phxPause(d, body) };
       case "resume": return { status: 200, body: await phxResume(d, body) };

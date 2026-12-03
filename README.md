@@ -35,12 +35,57 @@ Guard rails in code: minimum deposit 20 USDC, daily loss limit per customer, ref
 
 This is an extract. The following stay private: Mark's trading rules and signal logic, the database layer, the Telegram bot, the other-exchange integration and the website. Small stand-ins for the shared constants are in `lib/followers.ts`, `lib/follow-api.ts`, `lib/challenge.ts`, `lib/exec.ts` and `lib/mirror.ts`. The test fixtures contain only public market parameters.
 
+## The app: Mark AI Trader
+
+A full-stack app on top of these modules (Bun, Prisma/SQLite, GraphQL Yoga, React):
+
+| Part | Where |
+|---|---|
+| Server: one Bun process serves the page and `/graphql`, reads the Telegram group, trades the calls | `server/index.ts` |
+| Calls from the Telegram group (`TELEGRAM_CHAT`, messages of `TELEGRAM_CALLER` = `@AskMarkAI_bot` or `TELEGRAM_SENDER`), mtcute session | `server/telegram/` |
+| Copy trader: open (a fifth of the money at the customer's leverage, stop and last target on chain), stop to entry after tp1, close | `server/trading/engine.ts` |
+| Reconcile loop: missed closes, 7-day hold limit, stops put back, leftover orders, revokes | `server/trading/reconcile.ts` |
+| Sign-up, deposit + delegation, pause, settings, withdraw, stop: `lib/follow-api-phx.ts` over a Prisma store | `server/phoenix/` |
+| Swap any coin into USDC through Jupiter with our platform fee (`JUP_FEE_BPS` to `JUP_FEE_ACCOUNT_USDC`) | `server/swap/jupiter.ts` |
+| Page: iOS look in blue and white, wallet through the Wallet Standard (Phantom, Solflare, Backpack) | `web/` |
+
+```bash
+bun install
+cp .env.example .env      # then fill it in; Phoenix trading needs FOLLOW_MASTER_KEY, PHX_FEE_PAYER_KEY, PHX_BUILDER_AUTHORITY, PHX_CALL_TAG_SECRET
+bun run db:push
+bun run dev               # http://localhost:3000
+```
+
+On start the server reads the last 200 messages of the group as history: those calls are recorded for the chart and the feed, never traded. Only new calls are traded, and only when the Phoenix keys are configured.
+
+**Deposits and withdrawals at any time.** Every customer's money stays on their own Phoenix account. Mark's key can trade there and never withdraw. Each new entry is sized from the balance at that moment, so a deposit counts from the next call on. A withdrawal can take out what Phoenix reports as free (`withdrawableQuoteCollateral`); money held as margin for an open trade becomes free when the trade closes.
+
+**Reconcile loop** (`server/trading/reconcile.ts`, every 3 minutes and once on start). It brings every account in line with the calls, even when a message was missed or the server was down:
+- It closes Mark's part of a call that is closed, whether by a close message, by Mark's published record or by the 7-day hold limit.
+- It notes trades whose stop or target filled on Phoenix and removes their leftover orders.
+- It puts back a stop that is missing or at the wrong price.
+- It sweeps orphaned orders.
+- It pauses customers who took Mark's permission away.
+
+### Before real customers
+
+- [ ] Fill in the four keys above. `PHX_FEE_PAYER_KEY` only pays Mark's own order transactions (a little SOL). Customers pay the opening of their Phoenix account themselves: their wallet is the fee payer of the opening, and Phoenix co-signs it. If a wallet changes what it signs, the page falls back to a 0.03 SOL payment to the fee payer, who then opens the account. That fallback is only offered while the fee payer holds enough SOL.
+- [ ] Register the Flight builder (`PHX_BUILDER_AUTHORITY`) with the agreed fee. Entries are refused while the fee on chain differs. Run `bun run phx:register-builder` for a dry run, then add `--send`. The builder key is in `~/.config/solana/mark-ai-builder.json`, and the builder wallet needs about 0.04 SOL.
+- [ ] Do a run on mainnet with one small account of your own (20 USDC):
+  1. Sign up and deposit.
+  2. Wait for a call, or send a test call to a test group (`TELEGRAM_CHAT`).
+  3. Check the entry, the stop and the target on Phoenix.
+  4. Deposit more and withdraw the free part while the trade is open.
+  5. Revoke the permission in Phoenix and check that the customer is paused.
+  6. Stop following.
+- [ ] Run one process only. The trading loop and the reconcile loop must not run twice. Use a persistent database: SQLite on a volume, or Postgres.
+
 ## Run the tests
 
 ```bash
-npm install
-npm test
-npm run typecheck
+bun install
+bun run test
+bun run typecheck
 ```
 
 Leveraged trading can lose some or all of the money in an account. Past results do not predict future results.

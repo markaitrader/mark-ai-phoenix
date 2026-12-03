@@ -7,6 +7,9 @@
  *  - onboarding (register / activate the customer's Phoenix trader account through Phoenix's PUBLIC onboarding API, the path the proof run
  *    of 29.11.2026 used): Phoenix builds it with Mark's fee payer as payer, Mark's fee payer signs it partially, Phoenix's own onboarder
  *    (traderOnboarder) co-signs and sends it. The customer does not sign it (phxOnboardingFrom refuses any answer where he would).
+ *  - customer-paid onboarding (owner 02.12.2026, "creation fees are paid by the user"): the same Phoenix answer, but with the CUSTOMER's wallet as
+ *    fee payer. His wallet only signs (signTransaction, never send: Phoenix must co-sign first); the signed copy must be byte for byte the built
+ *    message, else it is refused before Phoenix sees it (wallets that add their own instructions: the page falls back to the payment).
  *
  * Pure helpers (amounts, compile, measure, pack) need no network. The network side sits behind PhxTxBuilder; tests use fakes.
  * The real builder (realPhxTx) wraps @ellipsis-labs/rise the same way scripts/phoenix-proof.ts does.
@@ -14,8 +17,8 @@
 import { createPhoenixClient, getTraderDecoder, hasReferralActivationCapabilities, USDC_MINT_ADDRESS } from "@ellipsis-labs/rise";
 import {
   AccountRole, address, appendTransactionMessageInstructions, compileTransaction, createSolanaRpc, createTransactionMessage, getBase64EncodedWireTransaction,
-  getBase64Encoder, getSignatureFromTransaction, getTransactionSize, partiallySignTransaction, pipe, setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash, type Instruction, type KeyPairSigner,
+  getBase58Decoder, getBase64Encoder, getPublicKeyFromAddress, getSignatureFromTransaction, getTransactionDecoder, getTransactionSize, partiallySignTransaction,
+  pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash, verifySignature, type Instruction, type KeyPairSigner, type SignatureBytes,
 } from "@solana/kit";
 import { phxEquityUsd } from "./phxexec-io.js";
 import { budgetOf } from "./exec.js";
@@ -200,6 +203,55 @@ export async function phxOnboard(io: PhxOnboardIo, p: { owner: string; payer: Ke
   return waitConfirmed(io.status, own, o.sleep ? { sleep: o.sleep } : {});
 }
 
+// ---------- onboarding paid by the customer's own wallet ----------
+
+/** The wallet returned something other than the opening it was given (it added or changed instructions): refused, nothing sent to Phoenix. */
+export class PhxWalletChangedTx extends PhxOnboardRefused {}
+
+/**
+ * The opening of `owner`'s Phoenix account with HIS wallet as fee payer (he pays the account rent and the network fee): Phoenix's own answer,
+ * checked like Mark's (phxOnboardingFrom with payer = owner: only the customer and Phoenix's onboarder sign, only Phoenix instructions), compiled
+ * without compute budget, unsigned. Throws PhxOnboardRefused when anything is off (nothing was sent).
+ */
+export async function phxCustomerOnboardingTx(io: Pick<PhxOnboardIo, "buildRegisterIxs" | "traderPda" | "phoenixProgram" | "latestBlockhash">, owner: string): Promise<{ tx: string; onboarder: string; validUntilBlockHeight: bigint }> {
+  try {
+    const [traderPda, resp] = await Promise.all([io.traderPda(owner), io.buildRegisterIxs({ traderAuthority: owner, txFeePayer: owner, maxPositions: PHX_ONBOARD_MAX_POSITIONS })]);
+    const ob = phxOnboardingFrom(resp, { owner, payer: owner, traderPda, phoenixProgram: io.phoenixProgram() });
+    const bh = await io.latestBlockhash();
+    const tx = compileUnsigned(owner, ob.ixs, bh);
+    const req = requiredSigners(tx);
+    if (req.length !== 2 || req[0] !== owner || !req.includes(ob.onboarder)) refused(`the message requires signers ${req.join(", ")}`);
+    if (txBytes(tx) > SOLANA_TX_MAX_BYTES) refused(`the transaction is ${txBytes(tx)} bytes`);
+    return { tx: txBase64(tx), onboarder: ob.onboarder, validUntilBlockHeight: bh.lastValidBlockHeight };
+  } catch (e) {
+    if (e instanceof PhxOnboardRefused) throw e;
+    throw new PhxOnboardRefused(`Phoenix onboarding refused before sending: ${String((e as Error)?.message ?? e).slice(0, 160)}`);
+  }
+}
+
+/**
+ * Hands the customer's signed opening to Phoenix (its onboarder co-signs and sends). Before that, refuses (PhxWalletChangedTx / PhxOnboardRefused,
+ * nothing sent) unless the signed copy carries exactly the message that was built (`built`) and a valid signature of `owner`, and the
+ * onboarder's slot is still empty. Resolves with the signature once "confirmed"; any error after the hand-over: it may have been sent.
+ */
+export async function phxSendCustomerOnboarding(io: Pick<PhxOnboardIo, "sendRegisterIxs" | "status">, owner: string, built: string, signed: string, o: { sleep?: (ms: number) => Promise<void> } = {}): Promise<string> {
+  const dec = getTransactionDecoder(), b64 = getBase64Encoder();
+  let want, got;
+  try { want = dec.decode(b64.encode(built)); got = dec.decode(b64.encode(signed)); }
+  catch { return refused("the signed opening is not a readable transaction"); }
+  const a = new Uint8Array(want.messageBytes), b = new Uint8Array(got.messageBytes);
+  if (a.length !== b.length || a.some((x, i) => x !== b[i])) throw new PhxWalletChangedTx("Phoenix onboarding refused before sending: the wallet changed the opening transaction");
+  const signers = Object.keys(got.signatures);
+  if (signers.length !== 2 || !signers.includes(owner)) refused(`the signed opening has signers ${signers.join(", ")}`);
+  const mine = got.signatures[owner as never] as SignatureBytes | null;
+  if (!mine || !(await verifySignature(await getPublicKeyFromAddress(address(owner)), mine, b))) refused("the opening carries no valid signature of this wallet");
+  if (signers.some((k) => k !== owner && got.signatures[k as never])) refused("the onboarder's signature slot is not empty");
+  const own = getBase58Decoder().decode(mine!);
+  const r = await io.sendRegisterIxs({ transaction: signed, traderAuthority: owner, txFeePayer: owner, maxPositions: PHX_ONBOARD_MAX_POSITIONS });
+  if (r?.signature !== own) throw new Error(`Phoenix answered signature ${String(r?.signature)}, ours is ${own}: check both on chain`);
+  return waitConfirmed(io.status, own, o.sleep ? { sleep: o.sleep } : {});
+}
+
 /** The network side of building (the real one wraps the Phoenix SDK; tests use fakes). */
 export type PhxTxBuilder = {
   latestBlockhash(): Promise<Blockhash>;
@@ -215,6 +267,11 @@ export type PhxTxBuilder = {
    * signature once "confirmed". A PhxOnboardRefused means nothing was sent; any other error: it may have been sent.
    */
   onboard(p: { owner: string; payer: KeyPairSigner }): Promise<string>;
+  /** The customer-paid opening (phxCustomerOnboardingTx / phxSendCustomerOnboarding). Optional: without it only the paid-by-Mark path exists. */
+  customerOnboarding?: {
+    build(owner: string): Promise<{ tx: string; validUntilBlockHeight: bigint }>;
+    send(owner: string, built: string, signed: string): Promise<string>;
+  };
   /** Whether `owner`'s trader account (index 0 / 0) can take deposits (DepositCollateral capability); undefined = no trader account. Throws when unreadable. */
   activated(owner: string): Promise<boolean | undefined>;
   /** USDC (base units) in the customer's wallet (all his USDC token accounts). Throws when unreadable. */
@@ -233,6 +290,17 @@ export function realPhxTx(o: { apiUrl: string; rpcUrl: string; client?: ReturnTy
   const client = o.client ?? createPhoenixClient({ apiUrl: o.apiUrl, rpcUrl: o.rpcUrl, exchangeMetadata: { stream: false } });
   const kit = createSolanaRpc(o.rpcUrl);
   const api = client.api as any;
+  const onboardIo = (): PhxOnboardIo => ({
+    buildRegisterIxs: (r) => api.exchange().buildRegisterIxs(r),
+    sendRegisterIxs: (r) => api.exchange().sendRegisterIxs(r),
+    traderPda: async (owner) => String(await client.pda.getTraderAddress({ authority: A(owner), traderPdaIndex: 0, subaccountIndex: 0 })),
+    phoenixProgram: () => String(client.pda.getProgramAddress()),
+    latestBlockhash: async () => {
+      const { value } = await kit.getLatestBlockhash({ commitment: "confirmed" }).send();
+      return { blockhash: String(value.blockhash), lastValidBlockHeight: BigInt(value.lastValidBlockHeight) };
+    },
+    status: async (sig) => (await kit.getSignatureStatuses([sig as never]).send()).value[0] as never,
+  });
   return {
     dispose: () => { try { client.dispose(); } catch { /* ignore */ } },
     latestBlockhash: async () => {
@@ -242,17 +310,11 @@ export function realPhxTx(o: { apiUrl: string; rpcUrl: string; client?: ReturnTy
     depositIxs: async (owner, amount) => (await client.ixs.buildDepositIxs({ authority: A(owner), amount })).instructions as unknown as Instruction[],
     delegateIxs: async (owner, pa) => [await client.ixs.buildDelegateTrader({ traderWallet: A(owner), traderPdaIndex: 0, traderSubaccountIndex: 0, newPositionAuthority: address(pa) }) as unknown as Instruction],
     withdrawIxs: async (owner, amount) => (await client.ixs.buildWithdrawIxs({ authority: A(owner), amount })).instructions as unknown as Instruction[],
-    onboard: (p) => phxOnboard({
-      buildRegisterIxs: (r) => api.exchange().buildRegisterIxs(r),
-      sendRegisterIxs: (r) => api.exchange().sendRegisterIxs(r),
-      traderPda: async (owner) => String(await client.pda.getTraderAddress({ authority: A(owner), traderPdaIndex: 0, subaccountIndex: 0 })),
-      phoenixProgram: () => String(client.pda.getProgramAddress()),
-      latestBlockhash: async () => {
-        const { value } = await kit.getLatestBlockhash({ commitment: "confirmed" }).send();
-        return { blockhash: String(value.blockhash), lastValidBlockHeight: BigInt(value.lastValidBlockHeight) };
-      },
-      status: async (sig) => (await kit.getSignatureStatuses([sig as never]).send()).value[0] as never,
-    }, p),
+    onboard: (p) => phxOnboard(onboardIo(), p),
+    customerOnboarding: {
+      build: (owner) => phxCustomerOnboardingTx(onboardIo(), owner),
+      send: (owner, built, signed) => phxSendCustomerOnboarding(onboardIo(), owner, built, signed),
+    },
     activated: async (owner) => {
       const at = String(await client.pda.getTraderAddress({ authority: A(owner), traderPdaIndex: 0, subaccountIndex: 0 }));
       const r = await kit.getAccountInfo(address(at), { encoding: "base64", commitment: "confirmed" }).send();
