@@ -7,7 +7,7 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // Secrets are never written here: preserve() keeps whatever value is set in Railway (dashboard or
 // `railway variable set`). See .env.example for what each one means.
 export default defineRailway(() => {
-  const data = volume("mark-data", { sizeMB: 1024 });
+  const data = volume("mark-data", { sizeMB: 1024, region: "us-west2" });
 
   const web = service("web", {
     // Every push to main builds and deploys (Railpack detects Bun from bun.lock; postinstall runs prisma generate).
