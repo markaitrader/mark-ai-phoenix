@@ -113,9 +113,10 @@ function SwapPanel({ cfg, account, tokens, onConnect, onSwapped }: { cfg: Config
   const swap = async () => {
     if (!account || !token || !base) return;
     try {
-      const r = await api.buildSwap(account, token.mint, base);
+      const s = (await session(account))!;
+      const r = await api.buildSwap(account, s, token.mint, base);
       const sig = await signAndSend(r.tx);
-      void api.swapSent(r.id, sig).catch(() => undefined);
+      void api.swapSent(account, s, r.id, sig).catch(() => undefined);
       toast(`Swapped to about ${r.quote.outUsdc.toFixed(2)} USDC.`, "ok");
       await sleep(1500);
       await onSwapped(r.quote.outUsdc);

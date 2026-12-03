@@ -3,6 +3,7 @@
  *   bun run dev   (hot reload)       bun run start
  */
 import { createYoga } from "graphql-yoga";
+import { NoSchemaIntrospectionCustomRule } from "graphql";
 import homepage from "../web/index.html";
 import { env, missingConfig } from "./env.js";
 import { schema } from "./graphql/schema.js";
@@ -11,7 +12,12 @@ import { startTelegram } from "./telegram/listener.js";
 import { snapshotMark } from "./trading/engine.js";
 import { startReconcile } from "./trading/reconcile.js";
 
-const yoga = createYoga({ schema, graphqlEndpoint: "/graphql", landingPage: false, maskedErrors: true });
+const production = process.env.NODE_ENV === "production";
+const yoga = createYoga({
+  schema, graphqlEndpoint: "/graphql", landingPage: false, maskedErrors: true, graphiql: !production,
+  // the page knows its operations; in production nobody needs to read the schema off the server
+  plugins: production ? [{ onValidate: ({ addValidationRule }: { addValidationRule: (r: typeof NoSchemaIntrospectionCustomRule) => void }) => addValidationRule(NoSchemaIntrospectionCustomRule) }] : [],
+});
 
 const server = Bun.serve({
   port: env.port,

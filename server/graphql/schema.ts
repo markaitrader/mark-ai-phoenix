@@ -19,6 +19,7 @@ import { phxWithdrawable } from "../phoenix/view.js";
 import { phxBalanceUsd } from "../../lib/phxexec-io.js";
 import { quote, quoteView, swapTx, walletTokens } from "../swap/jupiter.js";
 import { performance, thin, type Range } from "../trading/performance.js";
+import { rules, shield } from "./shield.js";
 
 const typeDefs = /* GraphQL */ `
   scalar JSON
@@ -69,9 +70,10 @@ const typeDefs = /* GraphQL */ `
     stopFollow(account: String!, auth: AuthInput!): JSON!
     withdraw(account: String!, auth: AuthInput!, amountUsdc: String!): JSON!
     deposit(account: String!, auth: AuthInput!, amountUsdc: String!): JSON!
-    buildSwap(account: String!, inputMint: String!, amount: String!, slippageBps: Int): SwapTx!
-    swapSent(id: Int!, signature: String!): Boolean!
-    buildPass(account: String!): JSON!
+    buildSwap(account: String!, auth: AuthInput!, inputMint: String!, amount: String!, slippageBps: Int): SwapTx!
+    "Records the signature of a swap built for this account (only once)"
+    swapSent(id: Int!, account: String!, auth: AuthInput!, signature: String!): Boolean!
+    buildPass(account: String!, auth: AuthInput!): JSON!
     confirmPass(account: String!, auth: AuthInput!, signature: String!): Feed!
   }
 `;
@@ -148,7 +150,8 @@ const withdrawableOf = (account: string) => phx().http.traderState(account).then
 
 export const schema = createSchema({
   typeDefs,
-  resolvers: {
+  // every Query and Mutation field passes its rule in ./shield.ts first (wallet signature, rate limit)
+  resolvers: shield({
     JSON: JSONScalar,
     Query: {
       config: () => {
@@ -231,9 +234,11 @@ export const schema = createSchema({
         const row = await db.swap.create({ data: { account: a.account, inputMint: a.inputMint, inAmount: q.inAmount, outAmount: q.outAmount, feeBps: v.feeBps } });
         return { id: row.id, tx, quote: v };
       }),
-      swapSent: (_: unknown, a: { id: number; signature: string }) => safe(async () => {
-        await db.swap.updateMany({ where: { id: a.id, signature: null }, data: { signature: a.signature } });
-        return true;
+      swapSent: (_: unknown, a: { id: number; account: string; signature: string }) => safe(async () => {
+        if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(a.signature)) throw new GraphQLError("invalid transaction signature", { extensions: { code: "BAD_REQUEST" } });
+        // only the wallet the swap was built for can record its signature
+        const r = await db.swap.updateMany({ where: { id: a.id, account: a.account, signature: null }, data: { signature: a.signature } });
+        return r.count === 1;
       }),
       buildPass: (_: unknown, a: { account: string }) => safe(() => buildPass(needAddr(a.account))),
       confirmPass: (_: unknown, a: { account: string; auth: any; signature: string }) => safe(async () => {
@@ -242,5 +247,5 @@ export const schema = createSchema({
         return feed(a.account, a.auth);
       }),
     },
-  },
+  }, rules),
 });

@@ -66,9 +66,9 @@ export const api = {
   stopFollow: (account: string, auth: Auth) => gql<{ stopFollow: TxAnswer }>(`mutation(${AUTH}) { stopFollow(account: $account, auth: $auth) }`, { account, auth }).then((d) => d.stopFollow),
   withdraw: (account: string, auth: Auth, amountUsdc: string) => gql<{ withdraw: TxAnswer }>(`mutation(${AUTH}, $amt: String!) { withdraw(account: $account, auth: $auth, amountUsdc: $amt) }`, { account, auth, amt: amountUsdc }).then((d) => d.withdraw),
   deposit: (account: string, auth: Auth, amountUsdc: string) => gql<{ deposit: TxAnswer }>(`mutation(${AUTH}, $amt: String!) { deposit(account: $account, auth: $auth, amountUsdc: $amt) }`, { account, auth, amt: amountUsdc }).then((d) => d.deposit),
-  buildSwap: (account: string, inputMint: string, amount: string) =>
-    gql<{ buildSwap: { id: number; tx: string; quote: SwapQuote } }>(`mutation($a: String!, $m: String!, $amt: String!) { buildSwap(account: $a, inputMint: $m, amount: $amt) { id tx quote { inAmount outAmount outUsdc minOutUsdc feeUsdc feeBps priceImpactPct route } } }`, { a: account, m: inputMint, amt: amount }).then((d) => d.buildSwap),
-  swapSent: (id: number, signature: string) => gql<{ swapSent: boolean }>(`mutation($id: Int!, $s: String!) { swapSent(id: $id, signature: $s) }`, { id, s: signature }),
-  buildPass: (account: string) => gql<{ buildPass: { tx: string; amountUsdc: string } }>(`mutation($a: String!) { buildPass(account: $a) }`, { a: account }).then((d) => d.buildPass),
+  buildSwap: (account: string, auth: Auth, inputMint: string, amount: string) =>
+    gql<{ buildSwap: { id: number; tx: string; quote: SwapQuote } }>(`mutation(${AUTH}, $m: String!, $amt: String!) { buildSwap(account: $account, auth: $auth, inputMint: $m, amount: $amt) { id tx quote { inAmount outAmount outUsdc minOutUsdc feeUsdc feeBps priceImpactPct route } } }`, { account, auth, m: inputMint, amt: amount }).then((d) => d.buildSwap),
+  swapSent: (account: string, auth: Auth, id: number, signature: string) => gql<{ swapSent: boolean }>(`mutation(${AUTH}, $id: Int!, $s: String!) { swapSent(id: $id, account: $account, auth: $auth, signature: $s) }`, { account, auth, id, s: signature }),
+  buildPass: (account: string, auth: Auth) => gql<{ buildPass: { tx: string; amountUsdc: string } }>(`mutation(${AUTH}) { buildPass(account: $account, auth: $auth) }`, { account, auth }).then((d) => d.buildPass),
   confirmPass: (account: string, auth: Auth, signature: string) => gql<{ confirmPass: Feed }>(`mutation(${AUTH}, $s: String!) { confirmPass(account: $account, auth: $auth, signature: $s) { ${FEED} } }`, { account, auth, s: signature }).then((d) => d.confirmPass),
 };

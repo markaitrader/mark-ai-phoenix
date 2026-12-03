@@ -42,8 +42,8 @@ export function FeedCard({ account, onConnect }: { account: string | null; onCon
   const unlock = async () => {
     if (!account) return onConnect();
     try {
-      const s = await session(account);
-      const { tx, amountUsdc } = await api.buildPass(account);
+      const s = (await session(account))!;
+      const { tx, amountUsdc } = await api.buildPass(account, s);
       const sig = await signAndSend(tx);
       toast(`Paid ${amountUsdc} USDC. Checking on chain…`);
       setFeed(await api.confirmPass(account, s!, sig));
